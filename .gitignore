@@ -1,0 +1,41 @@
+# Rust
+target/
+**/*.rs.bk
+Cargo.lock
+
+# Node/JS
+node_modules/
+dist/
+.next/
+.nuxt/
+.parcel-cache/
+.turbo/
+pnpm-lock.yaml
+package-lock.json
+yarn.lock
+
+# Flutter/Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+pubspec.lock
+build/
+ios/Flutter/.last_build_id
+
+# IDE/editor
+.vscode/
+.idea/
+*.iml
+*.swp
+*.swo
+*.DS_Store
+Thumbs.db
+
+# Env/config
+.env
+.env.*
+.DS_Store
+nul  
+.claude/  
+.factory/ 
