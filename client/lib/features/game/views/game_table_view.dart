@@ -141,7 +141,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
             // --- Control Row (User Info + Buttons) ---
             if (gameState.stage != GameStage.dealing && gameState.stage != GameStage.settlement)
               Positioned(
-                bottom: cardHeight + 40,
+                bottom: cardHeight + 16,
                 left: 0,
                 right: 0,
                 child: _buildControlRow(gameState),
