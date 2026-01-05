@@ -60,7 +60,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
     final gameState = ref.watch(gameProvider);
     final size = MediaQuery.of(context).size;
     // Larger card size since user info is at top
-    final cardWidth = size.width * 0.095; 
+    final cardWidth = (size.width * 0.085).clamp(50.0, 80.0);
     final cardHeight = cardWidth * 1.4;
 
     // Check for game over
@@ -86,14 +86,14 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
         ),
         child: Stack(
           children: [
-            // --- Top Bar ---
-            _buildTopBar(),
+            // --- Top: Landlord Cards (底牌) ---
+            _buildTopLandlordCards(gameState, cardWidth * 0.6, cardHeight * 0.6),
             
             // --- Left Player (id=2) ---
             Positioned(
               left: 20,
               width: 120, // Give fixed width
-              top: size.height * 0.22,
+              top: size.height * 0.12,
               child: _buildPlayerArea(gameState.players[2], cardWidth, cardHeight, isLeft: true),
             ),
             // Left Player Played Cards
@@ -111,7 +111,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
             Positioned(
               right: 20,
               width: 120, // Give fixed width
-              top: size.height * 0.22,
+              top: size.height * 0.12,
               child: _buildPlayerArea(gameState.players[1], cardWidth, cardHeight, isLeft: false),
             ),
             // Right Player Played Cards
@@ -133,6 +133,13 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
               child: Center(
                 child: _buildPlayedCardsForPlayer(gameState, 0, cardWidth, cardHeight),
               ),
+            ),
+
+            // --- My Info (Left Bottom) ---
+            Positioned(
+              left: 20,
+              bottom: cardHeight + 60,
+              child: _buildMyPlayerInfo(gameState.players[0]),
             ),
 
             // --- My Hand Cards ---
@@ -169,7 +176,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
             // Positioned above the hand area, visible only when it's user's turn
             if (gameState.currentTurn == 0 && gameState.stage != GameStage.dealing && gameState.stage != GameStage.settlement)
               Positioned(
-                bottom: cardHeight + 35,
+                bottom: cardHeight + 50,
                 left: 0,
                 right: 0,
                 child: _buildInteractionArea(gameState),
@@ -201,66 +208,35 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
     );
   }
 
-  Widget _buildTopBar() {
-    final player = ref.read(gameProvider).players[0];
+  Widget _buildTopLandlordCards(GameState state, double width, double height) {
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
       child: SafeArea(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: Colors.black45,
-            borderRadius: BorderRadius.only(
-              bottomLeft: Radius.circular(12),
-              bottomRight: Radius.circular(12),
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              // Left: Back button
-              IconButton(
-                icon: const Icon(Icons.arrow_back, color: Colors.white70),
-                onPressed: () => _showExitDialog(context),
-                constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-              ),
-              
-              // Center: Player Info
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.black38,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _buildAvatar(true, isLandlord: player.isLandlord),
-                    const SizedBox(width: 8),
-                    Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildPlayerName(player.name),
-                        _buildScoreBadge('💰 ${player.score}'),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              
-              // Right: Menu button
-              IconButton(
-                icon: const Icon(Icons.menu, color: Colors.white70),
-                onPressed: () => setState(() => _showMenu = !_showMenu),
-                constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-              ),
-            ],
-          ),
+        child: Center(
+          child: _buildBottomCards(state.landlordCards, width, height),
         ),
       ),
+    );
+  }
+
+  Widget _buildMyPlayerInfo(PlayerState player) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildAvatar(true, isLandlord: player.isLandlord),
+        const SizedBox(width: 8),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildPlayerName(player.name),
+            const SizedBox(height: 2),
+            _buildScoreBadge('💰 ${player.score}'),
+          ],
+        ),
+      ],
     );
   }
 
@@ -414,8 +390,8 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
     return Stack(
       children: [
         Container(
-          width: isMe ? 64 : 54,
-          height: isMe ? 64 : 54,
+          width: isMe ? 40 : 54,
+          height: isMe ? 40 : 54,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: const LinearGradient(
@@ -440,7 +416,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
             child: ClipOval(
               child: Container(
                 color: Colors.grey[200],
-                child: Icon(Icons.person, size: isMe ? 40 : 34, color: Colors.grey[700]),
+                child: Icon(Icons.person, size: isMe ? 28 : 34, color: Colors.grey[700]),
               ),
             ),
           ),
