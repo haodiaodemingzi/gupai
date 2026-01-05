@@ -59,8 +59,8 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
   Widget build(BuildContext context) {
     final gameState = ref.watch(gameProvider);
     final size = MediaQuery.of(context).size;
-    // Reduce card size to avoid blocking user info
-    final cardWidth = size.width * 0.08; // Reduced from 0.1064
+    // Reduced card size further to 0.07 to avoid blocking info
+    final cardWidth = size.width * 0.07; 
     final cardHeight = cardWidth * 1.4;
 
     // Check for game over
@@ -143,13 +143,13 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
             // --- My Player Info (id=0) ---
             Positioned(
               left: 20,
-              bottom: cardHeight + 100, // Position above hand cards
+              bottom: 20,
               child: _buildMyPlayerInfo(gameState.players[0]),
             ),
 
             // --- My Played Cards (Center) ---
             Positioned(
-              top: size.height * 0.42,
+              top: size.height * 0.4,
               left: 0,
               right: 0,
               child: Center(
@@ -160,14 +160,11 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
             // --- My Hand Cards ---
             Positioned(
               bottom: 0,
-              left: 0,
-              right: 0,
+              left: 100, // Leave space for player info on the left
+              right: 100,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Interaction buttons (bidding/playing)
-                  _buildInteractionArea(gameState),
-                  const SizedBox(height: 8),
                   // Action indicator for player (Me)
                   if (gameState.players[0].lastAction != null && gameState.players[0].lastAction!.isNotEmpty)
                     Container(
@@ -189,6 +186,16 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
                 ],
               ),
             ),
+
+            // --- Interaction Area (Buttons) ---
+            // Positioned above the hand area, visible only when it's user's turn
+            if (gameState.currentTurn == 0 && gameState.stage != GameStage.dealing && gameState.stage != GameStage.settlement)
+              Positioned(
+                bottom: cardHeight + 40,
+                left: 0,
+                right: 0,
+                child: _buildInteractionArea(gameState),
+              ),
 
             // --- Dealing Overlay ---
             if (gameState.stage == GameStage.dealing)
