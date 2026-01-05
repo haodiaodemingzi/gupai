@@ -89,14 +89,6 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
             // --- Top Bar ---
             _buildTopBar(),
             
-            // --- Top Info Bar (Horizontal Strip) ---
-            Positioned(
-              top: 50,
-              left: 0,
-              right: 0,
-              child: _buildMyInfoBar(gameState),
-            ),
-
             // --- Left Player (id=2) ---
             Positioned(
               left: 20,
@@ -210,23 +202,60 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
   }
 
   Widget _buildTopBar() {
+    final player = ref.read(gameProvider).players[0];
     return Positioned(
       top: 0,
       left: 0,
       right: 0,
       child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8.0),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.black45,
+            borderRadius: BorderRadius.only(
+              bottomLeft: Radius.circular(12),
+              bottomRight: Radius.circular(12),
+            ),
+          ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              // Left: Back button
               IconButton(
                 icon: const Icon(Icons.arrow_back, color: Colors.white70),
                 onPressed: () => _showExitDialog(context),
+                constraints: const BoxConstraints.tightFor(width: 40, height: 40),
               ),
+              
+              // Center: Player Info
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black38,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildAvatar(true, isLandlord: player.isLandlord),
+                    const SizedBox(width: 8),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildPlayerName(player.name),
+                        _buildScoreBadge('💰 ${player.score}'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              
+              // Right: Menu button
               IconButton(
                 icon: const Icon(Icons.menu, color: Colors.white70),
                 onPressed: () => setState(() => _showMenu = !_showMenu),
+                constraints: const BoxConstraints.tightFor(width: 40, height: 40),
               ),
             ],
           ),
@@ -377,61 +406,6 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
           fontWeight: FontWeight.bold,
           shadows: [Shadow(color: Colors.black, blurRadius: 2)],
         ),
-      ),
-    );
-  }
-
-  Widget _buildMyPlayerInfo(PlayerState player) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildAvatar(true, isLandlord: player.isLandlord),
-        const SizedBox(height: 6),
-        _buildPlayerName(player.name),
-        const SizedBox(height: 2),
-        _buildScoreBadge('💰 ${player.score}'),
-      ],
-    );
-  }
-
-  // Horizontal info bar at top
-  Widget _buildMyInfoBar(GameState state) {
-    final player = state.players[0];
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.black45,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.white24, width: 1),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // Left: Avatar + Name + Score
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildAvatar(true, isLandlord: player.isLandlord),
-              const SizedBox(width: 12),
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildPlayerName(player.name),
-                  const SizedBox(height: 4),
-                  _buildScoreBadge('💰 ${player.score}'),
-                ],
-              ),
-            ],
-          ),
-          
-          // Center: Status
-          _buildStatusBar(state),
-          
-          // Right: Bottom Cards
-          _buildBottomCards(state.landlordCards, 30, 42),
-        ],
       ),
     );
   }
