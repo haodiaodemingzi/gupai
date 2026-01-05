@@ -86,6 +86,9 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
         ),
         child: Stack(
           children: [
+            // --- Top Bar ---
+            _buildTopBar(),
+
             // --- Top: Landlord Cards (底牌) ---
             _buildTopLandlordCards(gameState, cardWidth * 0.6, cardHeight * 0.6),
             
@@ -127,7 +130,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
 
             // --- My Played Cards (Center) ---
             Positioned(
-              top: size.height * 0.55,
+              top: size.height * 0.45,
               left: 0,
               right: 0,
               child: Center(
@@ -135,52 +138,25 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
               ),
             ),
 
-            // --- My Info (Left Bottom) ---
-            Positioned(
-              left: 20,
-              bottom: cardHeight + 60,
-              child: _buildMyPlayerInfo(gameState.players[0]),
-            ),
+            // --- Control Row (User Info + Buttons) ---
+            if (gameState.stage != GameStage.dealing && gameState.stage != GameStage.settlement)
+              Positioned(
+                bottom: cardHeight + 40,
+                left: 0,
+                right: 0,
+                child: _buildControlRow(gameState),
+              ),
 
             // --- My Hand Cards ---
             Positioned(
               bottom: 0,
               left: 0,
               right: 0,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // Action indicator for player (Me)
-                  if (gameState.players[0].lastAction != null && gameState.players[0].lastAction!.isNotEmpty)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: Colors.black54,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        gameState.players[0].lastAction!,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: _buildMyHandArea(gameState.players[0].hand, cardWidth, cardHeight),
-                  ),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: _buildMyHandArea(gameState.players[0].hand, cardWidth, cardHeight),
               ),
             ),
-
-            // --- Interaction Area (Buttons) ---
-            // Positioned above the hand area, visible only when it's user's turn
-            if (gameState.currentTurn == 0 && gameState.stage != GameStage.dealing && gameState.stage != GameStage.settlement)
-              Positioned(
-                bottom: cardHeight + 50,
-                left: 0,
-                right: 0,
-                child: _buildInteractionArea(gameState),
-              ),
 
             // --- Dealing Overlay ---
             if (gameState.stage == GameStage.dealing)
@@ -221,24 +197,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
     );
   }
 
-  Widget _buildMyPlayerInfo(PlayerState player) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildAvatar(true, isLandlord: player.isLandlord),
-        const SizedBox(width: 8),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildPlayerName(player.name),
-            const SizedBox(height: 2),
-            _buildScoreBadge('💰 ${player.score}'),
-          ],
-        ),
-      ],
-    );
-  }
+
 
   Widget _buildBottomCards(List<PokerCard> cards, double width, double height) {
     if (cards.isEmpty) {
@@ -960,6 +919,92 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildTopBar() {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8.0, vertical: 8.0),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_back, color: Colors.white70),
+                onPressed: () => _showExitDialog(context),
+                style: IconButton.styleFrom(backgroundColor: Colors.black26),
+              ),
+              IconButton(
+                icon: const Icon(Icons.menu, color: Colors.white70),
+                onPressed: () => setState(() => _showMenu = !_showMenu),
+                style: IconButton.styleFrom(backgroundColor: Colors.black26),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildControlRow(GameState state) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          // User Info
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: Colors.black54,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildAvatar(true, isLandlord: state.players[0].isLandlord),
+                const SizedBox(width: 12),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildPlayerName(state.players[0].name),
+                    const SizedBox(height: 4),
+                    _buildScoreBadge('💰 ${state.players[0].score}'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          
+          const SizedBox(width: 20),
+          
+          // Action Indicator
+          if (state.players[0].lastAction != null && state.players[0].lastAction!.isNotEmpty && state.players[0].lastAction != "出牌")
+             Container(
+                margin: const EdgeInsets.only(bottom: 12, right: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black54,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  state.players[0].lastAction!,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+             ),
+          
+          // Interaction Buttons (Expanded to fill available space)
+          Expanded(
+            child: _buildInteractionArea(state),
+          ),
+        ],
       ),
     );
   }
