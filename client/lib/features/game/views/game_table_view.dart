@@ -59,8 +59,8 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
   Widget build(BuildContext context) {
     final gameState = ref.watch(gameProvider);
     final size = MediaQuery.of(context).size;
-    // Reduced card size further to 0.07 to avoid blocking info
-    final cardWidth = size.width * 0.07; 
+    // Larger card size since user info is at top
+    final cardWidth = size.width * 0.095; 
     final cardHeight = cardWidth * 1.4;
 
     // Check for game over
@@ -86,21 +86,37 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
         ),
         child: Stack(
           children: [
-            // --- Top Area ---
+            // --- Top Bar ---
             _buildTopBar(),
             
-            // --- Bottom Cards (Di Pai) ---
+            // --- Top Info Bar (My Info + Status + Bottom Cards) ---
             Positioned(
-              top: 24,
+              top: 50,
               left: 0,
               right: 0,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildBottomCards(gameState.landlordCards, cardWidth * 0.45, cardHeight * 0.45),
-                  const SizedBox(height: 10),
-                  _buildStatusBar(gameState),
-                ],
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Left: My Player Info
+                    _buildMyPlayerInfoCompact(gameState.players[0]),
+                    
+                    // Center: Status Bar + Bottom Cards
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        _buildStatusBar(gameState),
+                        const SizedBox(height: 8),
+                        _buildBottomCards(gameState.landlordCards, cardWidth * 0.4, cardHeight * 0.4),
+                      ],
+                    ),
+                    
+                    // Right: Spacer for symmetry
+                    const SizedBox(width: 80),
+                  ],
+                ),
               ),
             ),
 
@@ -140,16 +156,9 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
               ),
             ),
 
-            // --- My Player Info (id=0) ---
-            Positioned(
-              left: 20,
-              bottom: 20,
-              child: _buildMyPlayerInfo(gameState.players[0]),
-            ),
-
             // --- My Played Cards (Center) ---
             Positioned(
-              top: size.height * 0.4,
+              top: size.height * 0.55,
               left: 0,
               right: 0,
               child: Center(
@@ -160,8 +169,8 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
             // --- My Hand Cards ---
             Positioned(
               bottom: 0,
-              left: 100, // Leave space for player info on the left
-              right: 100,
+              left: 0,
+              right: 0,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -191,7 +200,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
             // Positioned above the hand area, visible only when it's user's turn
             if (gameState.currentTurn == 0 && gameState.stage != GameStage.dealing && gameState.stage != GameStage.settlement)
               Positioned(
-                bottom: cardHeight + 40,
+                bottom: cardHeight + 35,
                 left: 0,
                 right: 0,
                 child: _buildInteractionArea(gameState),
@@ -405,6 +414,34 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
         const SizedBox(height: 2),
         _buildScoreBadge('💰 ${player.score}'),
       ],
+    );
+  }
+
+  // Compact version for top bar
+  Widget _buildMyPlayerInfoCompact(PlayerState player) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.black38,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildAvatar(true, isLandlord: player.isLandlord),
+          const SizedBox(width: 10),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildPlayerName(player.name),
+              const SizedBox(height: 2),
+              _buildScoreBadge('💰 ${player.score}'),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
