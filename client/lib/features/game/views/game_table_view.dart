@@ -403,7 +403,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
     }
 
     if (state.stage == GameStage.bidding) {
-      return Container(
+      return SizedBox(
         height: 60,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -423,7 +423,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
     if (state.stage == GameStage.playing) {
       bool canPass = state.lastPlayerId != 0 && state.lastPlayerId != null;
       
-      return Container(
+      return SizedBox(
         height: 60,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -818,59 +818,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
     );
   }
 
-  Widget _buildStatusBar(GameState state) {
-    String statusText = '';
-    Color statusColor = Colors.white;
-    
-    switch (state.stage) {
-      case GameStage.idle: 
-        statusText = '等待开始'; 
-        break;
-      case GameStage.dealing: 
-        statusText = '正在发牌...'; 
-        break;
-      case GameStage.bidding: 
-        if (state.currentTurn == 0) {
-          statusText = '请叫分';
-          statusColor = Colors.yellow;
-        } else {
-          statusText = '等待${state.currentTurn == 1 ? "下家" : "上家"}叫分';
-        }
-        if (state.currentBidScore > 0) {
-          statusText += ' (当前${state.currentBidScore}分)';
-        }
-        break;
-      case GameStage.playing: 
-        if (state.currentTurn == 0) {
-          statusText = '请出牌';
-          statusColor = Colors.yellow;
-        } else {
-          statusText = '等待${state.currentTurn == 1 ? "下家" : "上家"}出牌';
-        }
-        break;
-      case GameStage.settlement: 
-        statusText = '对局结束'; 
-        break;
-    }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.black54,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white24, width: 1),
-      ),
-      child: Text(
-        statusText,
-        style: TextStyle(
-          color: statusColor,
-          fontSize: 16,
-          fontWeight: FontWeight.bold,
-          letterSpacing: 1,
-        ),
-      ),
-    );
-  }
 
   Widget _buildMyHandArea(List<PokerCard> hand, double cardWidth, double cardHeight) {
     if (hand.isEmpty) return const SizedBox(height: 100);
@@ -893,7 +841,7 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           physics: const BouncingScrollPhysics(),
-          child: Container(
+          child: SizedBox(
             width: totalWidth,
             height: cardHeight + 35,
             child: Stack(
