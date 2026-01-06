@@ -2,9 +2,11 @@
 
 pub mod jwt;
 pub mod sms_code;
+pub mod password;
 
 pub use jwt::*;
 pub use sms_code::*;
+pub use password::*;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;

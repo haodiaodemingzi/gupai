@@ -1,6 +1,6 @@
 //! 鉴权路由
 
-use axum::{Router, routing::{post, get}, extract::State};
+use axum::{Router, routing::post, extract::State};
 use crate::api::handlers::{AppState, send_sms_code, verify_sms_code, login, guest_login, refresh_token};
 
 pub fn create_auth_router() -> Router<AppState> {

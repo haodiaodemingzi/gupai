@@ -1,9 +1,9 @@
 //! API处理器
 
 use axum::{extract::{State, Json}, response::IntoResponse};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use rand::Rng;
-use crate::auth::{JwtConfig, SmsCodeService, TokenPair, UserInfo, LoginResponse, GuestLoginResponse, generate_tokens, verify_token};
+use crate::auth::{JwtConfig, SmsCodeService, UserInfo, LoginResponse, GuestLoginResponse, generate_tokens, verify_token};
 
 #[derive(Debug, Deserialize)]
 pub struct LoginRequest {

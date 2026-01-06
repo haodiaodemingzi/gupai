@@ -8,6 +8,8 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     phone VARCHAR(20) UNIQUE NOT NULL,
+    username VARCHAR(50) UNIQUE,
+    password_hash VARCHAR(255),
     nickname VARCHAR(50) NOT NULL,
     avatar_url TEXT,
     status SMALLINT DEFAULT 0, -- 0:正常, 1:封禁
@@ -19,6 +21,7 @@ CREATE TABLE users (
 
 -- 创建索引
 CREATE INDEX idx_users_phone ON users(phone);
+CREATE INDEX idx_users_username ON users(username);
 CREATE INDEX idx_users_status ON users(status);
 
 -- 钱包表

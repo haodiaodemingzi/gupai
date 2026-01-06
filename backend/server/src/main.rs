@@ -12,18 +12,41 @@ use axum::{
     Server,
 };
 use tower_http::cors::{Any, CorsLayer};
+use sqlx::PgPool;
+use doudizhu_auth::{JwtConfig, UserInfo, LoginResponse, generate_tokens, verify_password};
 
 #[derive(Clone)]
 pub struct AppState {
-    pub jwt_secret: String,
+    pub db: PgPool,
+    pub jwt_config: JwtConfig,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct LoginRequest {
+    pub username: String,
+    pub password: String,
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     println!("🎮 启动斗地主后端服务...");
 
+    // 从环境变量获取数据库URL
+    let database_url = std::env::var("DATABASE_URL")
+        .unwrap_or_else(|_| "postgres://myuser:mypassword@localhost:5432/mydatabase".to_string());
+
+    // 创建数据库连接池
+    let db = PgPool::connect(&database_url).await?;
+
+    // 创建JWT配置
+    let jwt_secret = std::env::var("JWT_SECRET")
+        .unwrap_or_else(|_| "doudizhu-secret-key-change-in-production-2024".to_string());
+
+    let jwt_config = JwtConfig::new(jwt_secret);
+
     let state = AppState {
-        jwt_secret: "your-secret-key".to_string(),
+        db,
+        jwt_config,
     };
 
     // 启动HTTP服务器
@@ -119,15 +142,90 @@ async fn handle_ws(
 }
 
 async fn login(
-    Json(payload): Json<serde_json::Value>,
-) -> impl IntoResponse {
-    Json(serde_json::json!({
-        "success": true,
-        "data": {
-            "user_id": uuid::Uuid::new_v4(),
-            "phone": payload["phone"],
-            "access_token": "test_token",
-            "refresh_token": "test_refresh"
+    State(state): State<AppState>,
+    Json(request): Json<LoginRequest>,
+) -> Result<Json<LoginResponse>, Json<serde_json::Value>> {
+    // 查询用户
+    let result = sqlx::query!(
+        r#"
+        SELECT id, username, password_hash, phone, nickname, avatar_url
+        FROM users
+        WHERE username = $1 AND status = 0
+        "#,
+        request.username
+    )
+    .fetch_optional(&state.db)
+    .await;
+
+    let user = match result {
+        Ok(Some(user)) => user,
+        Ok(None) => {
+            return Err(Json(serde_json::json!({
+                "success": false,
+                "error": "用户不存在"
+            })));
         }
-    }))
+        Err(_) => {
+            return Err(Json(serde_json::json!({
+                "success": false,
+                "error": "服务器错误"
+            })));
+        }
+    };
+
+    // 验证密码
+    let password_hash = user.password_hash.as_ref().ok_or_else(|| {
+        Json(serde_json::json!({
+            "success": false,
+            "error": "密码未设置"
+        }))
+    })?;
+
+    let password_valid = match verify_password(&request.password, password_hash) {
+        Ok(valid) => valid,
+        Err(_) => {
+            return Err(Json(serde_json::json!({
+                "success": false,
+                "error": "服务器错误"
+            })));
+        }
+    };
+
+    if !password_valid {
+        return Err(Json(serde_json::json!({
+            "success": false,
+            "error": "密码错误"
+        })));
+    }
+
+    // 生成Token
+    let tokens = match generate_tokens(&state.jwt_config, user.id, &user.phone) {
+        Ok(tokens) => tokens,
+        Err(_) => {
+            return Err(Json(serde_json::json!({
+                "success": false,
+                "error": "服务器错误"
+            })));
+        }
+    };
+
+    // 更新最后登录时间
+    let _ = sqlx::query!(
+        "UPDATE users SET last_login_at = NOW() WHERE id = $1",
+        user.id
+    )
+    .execute(&state.db)
+    .await;
+
+    let response = LoginResponse {
+        user: UserInfo {
+            id: user.id,
+            phone: user.phone,
+            nickname: user.nickname,
+            avatar_url: user.avatar_url,
+        },
+        tokens,
+    };
+
+    Ok(Json(response))
 }
