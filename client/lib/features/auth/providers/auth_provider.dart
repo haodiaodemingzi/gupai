@@ -1,5 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
+import '../../../core/services/auth_service.dart';
+import '../../../core/services/error_handler.dart';
+import '../../../core/storage/token_storage.dart';
 
 enum AuthState {
   initial,
@@ -18,31 +22,34 @@ class AuthStateNotifier extends StateNotifier<AuthState> {
 
   bool get isAuthenticated => state == AuthState.authenticated;
 
-  Future<void> mockLogin(String phone, String code) async {
+  String? _errorMessage;
+
+  String? get errorMessage => _errorMessage;
+
+  /// Login with username and password
+  Future<void> login({
+    required String username,
+    required String password,
+  }) async {
+    _errorMessage = null;
     state = AuthState.loading;
 
-    await Future.delayed(const Duration(seconds: 1));
-
-    if (phone.isEmpty || code.isEmpty) {
+    try {
+      final authService = ref.read(authServiceProvider);
+      _currentUser = await authService.login(
+        username: username,
+        password: password,
+      );
+      state = AuthState.authenticated;
+    } on AppException catch (e) {
+      _errorMessage = e.message;
       state = AuthState.error;
-      return;
     }
-
-    _currentUser = UserModel(
-      id: 'user_${DateTime.now().millisecondsSinceEpoch}',
-      phone: phone,
-      nickname: '玩家${phone.substring(phone.length - 4)}',
-      avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=$phone',
-      coins: 10000,
-      gems: 100,
-      vipLevel: 1,
-      createdAt: DateTime.now(),
-    );
-
-    state = AuthState.authenticated;
   }
 
-  Future<void> mockGuestLogin() async {
+  /// Guest login (keep mock for now)
+  Future<void> guestLogin() async {
+    _errorMessage = null;
     state = AuthState.loading;
 
     await Future.delayed(const Duration(seconds: 1));
@@ -61,15 +68,42 @@ class AuthStateNotifier extends StateNotifier<AuthState> {
     state = AuthState.authenticated;
   }
 
+  /// Logout
   Future<void> logout() async {
     state = AuthState.loading;
-    await Future.delayed(const Duration(milliseconds: 500));
-    _currentUser = null;
+
+    try {
+      final authService = ref.read(authServiceProvider);
+      await authService.logout();
+      _currentUser = null;
+      _errorMessage = null;
+      state = AuthState.unauthenticated;
+    } catch (e) {
+      _errorMessage = '退出登录失败';
+      state = AuthState.error;
+    }
+  }
+
+  /// Clear error state
+  void clearError() {
+    _errorMessage = null;
     state = AuthState.unauthenticated;
   }
 
-  void clearError() {
-    state = AuthState.unauthenticated;
+  /// Initialize from storage
+  Future<void> initialize() async {
+    try {
+      final authService = ref.read(authServiceProvider);
+      final user = await authService.getCurrentUser();
+      if (user != null) {
+        _currentUser = user;
+        state = AuthState.authenticated;
+      } else {
+        state = AuthState.unauthenticated;
+      }
+    } catch (e) {
+      state = AuthState.unauthenticated;
+    }
   }
 }
 
@@ -87,4 +121,15 @@ final currentUserProvider = Provider<UserModel?>((ref) {
 
 final isAuthenticatedProvider = Provider<bool>((ref) {
   return ref.watch(authStateProvider) == AuthState.authenticated;
+});
+
+/// Auth Service Provider
+final authServiceProvider = Provider<AuthService>((ref) {
+  final prefs = SharedPreferences.getInstance();
+  final tokenStorage = TokenStorage.create(prefs);
+  return AuthService(
+    apiClient: ApiClient.create(prefs),
+    tokenStorage: tokenStorage,
+    prefs: prefs,
+  );
 });
