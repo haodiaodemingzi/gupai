@@ -5,7 +5,7 @@ class AppException implements Exception {
   final String message;
   final int? code;
 
-  AppException({
+  const AppException({
     required this.message,
     this.code,
   });
@@ -46,9 +46,31 @@ class ErrorHandler {
 
   /// Handle HTTP status codes
   static AppException _handleStatusCode(int statusCode, dynamic data) {
+    // First try to extract error message from backend response
+    if (data != null && data is Map) {
+      final error = data['error'] as String?;
+      final success = data['success'] as bool?;
+
+      if (error != null && error.isNotEmpty) {
+        return AppException(
+          message: error,
+          code: statusCode,
+        );
+      }
+
+      // Handle backend's JSON error response format
+      if (success == false && error != null) {
+        return AppException(
+          message: error,
+          code: statusCode,
+        );
+      }
+    }
+
+    // Fallback to default status code handling
     switch (statusCode) {
       case 400:
-        return AppException(
+        return const AppException(
           message: '请求参数错误',
           code: 400,
         );
@@ -68,18 +90,11 @@ class ErrorHandler {
           code: 404,
         );
       case 500:
-        return AppException(
+        return const AppException(
           message: '服务器错误，请稍后重试',
           code: 500,
         );
       default:
-        if (data != null && data is Map) {
-          final error = data['error'] as String?;
-          return AppException(
-            message: error,
-            code: statusCode,
-          );
-        }
         return AppException(
           message: '请求失败: $statusCode',
           code: statusCode,

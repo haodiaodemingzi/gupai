@@ -47,14 +47,14 @@ class UserModel {
 
   factory UserModel.fromJson(Map<String, dynamic> json) {
     return UserModel(
-      id: json['id'] ?? '',
-      phone: json['phone'] ?? '',
-      nickname: json['nickname'] ?? '未知玩家',
-      avatar: json['avatar'] ?? '',
-      coins: json['coins'] ?? 0,
-      gems: json['gems'] ?? 0,
-      vipLevel: json['vipLevel'] ?? 0,
-      createdAt: DateTime.tryParse(json['createdAt'] ?? '') ?? DateTime.now(),
+      id: json['id']?.toString() ?? '',
+      phone: json['phone']?.toString() ?? '',
+      nickname: json['nickname']?.toString() ?? '未知玩家',
+      avatar: json['avatar_url']?.toString() ?? json['avatar']?.toString() ?? '',
+      coins: (json['coins'] as num?)?.toInt() ?? 0,
+      gems: (json['gems'] as num?)?.toInt() ?? 0,
+      vipLevel: (json['vipLevel'] as num?)?.toInt() ?? 0,
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ?? DateTime.now(),
     );
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user_model.dart';
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/api_client.dart';
 import '../../../core/services/error_handler.dart';
 import '../../../core/storage/token_storage.dart';
 
@@ -14,7 +15,9 @@ enum AuthState {
 }
 
 class AuthStateNotifier extends StateNotifier<AuthState> {
-  AuthStateNotifier() : super(AuthState.initial);
+  final Ref _ref;
+
+  AuthStateNotifier(this._ref) : super(AuthState.initial);
 
   UserModel? _currentUser;
 
@@ -35,7 +38,7 @@ class AuthStateNotifier extends StateNotifier<AuthState> {
     state = AuthState.loading;
 
     try {
-      final authService = ref.read(authServiceProvider);
+      final authService = _ref.read(authServiceProvider);
       _currentUser = await authService.login(
         username: username,
         password: password,
@@ -68,12 +71,37 @@ class AuthStateNotifier extends StateNotifier<AuthState> {
     state = AuthState.authenticated;
   }
 
+  /// Register new user
+  Future<void> register({
+    required String username,
+    required String password,
+    required String phone,
+    required String nickname,
+  }) async {
+    _errorMessage = null;
+    state = AuthState.loading;
+
+    try {
+      final authService = _ref.read(authServiceProvider);
+      _currentUser = await authService.register(
+        username: username,
+        password: password,
+        phone: phone,
+        nickname: nickname,
+      );
+      state = AuthState.authenticated;
+    } on AppException catch (e) {
+      _errorMessage = e.message;
+      state = AuthState.error;
+    }
+  }
+
   /// Logout
   Future<void> logout() async {
     state = AuthState.loading;
 
     try {
-      final authService = ref.read(authServiceProvider);
+      final authService = _ref.read(authServiceProvider);
       await authService.logout();
       _currentUser = null;
       _errorMessage = null;
@@ -93,7 +121,7 @@ class AuthStateNotifier extends StateNotifier<AuthState> {
   /// Initialize from storage
   Future<void> initialize() async {
     try {
-      final authService = ref.read(authServiceProvider);
+      final authService = _ref.read(authServiceProvider);
       final user = await authService.getCurrentUser();
       if (user != null) {
         _currentUser = user;
@@ -108,7 +136,7 @@ class AuthStateNotifier extends StateNotifier<AuthState> {
 }
 
 final authStateProvider = StateNotifierProvider<AuthStateNotifier, AuthState>((ref) {
-  return AuthStateNotifier();
+  return AuthStateNotifier(ref);
 });
 
 final currentUserProvider = Provider<UserModel?>((ref) {
@@ -123,12 +151,18 @@ final isAuthenticatedProvider = Provider<bool>((ref) {
   return ref.watch(authStateProvider) == AuthState.authenticated;
 });
 
+/// SharedPreferences Provider
+final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
+  throw UnimplementedError('SharedPreferences not initialized. Use override in main()');
+});
+
 /// Auth Service Provider
 final authServiceProvider = Provider<AuthService>((ref) {
-  final prefs = SharedPreferences.getInstance();
+  final prefs = ref.watch(sharedPreferencesProvider);
+  final apiClient = ApiClient(prefs);
   final tokenStorage = TokenStorage.create(prefs);
   return AuthService(
-    apiClient: ApiClient.create(prefs),
+    apiClient: apiClient,
     tokenStorage: tokenStorage,
     prefs: prefs,
   );

@@ -12,7 +12,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 获取数据库URL
     let database_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgresql://myuser:mypassword@localhost:5432/mydatabase".to_string());
+        .unwrap_or_else(|_| "postgresql://myuser:mypassword@localhost:5432/postgres".to_string());
 
     println!("📍 数据库地址: {}", database_url);
     println!();

@@ -9,7 +9,7 @@ pub type DbPool = Pool<Postgres>;
 /// 创建数据库连接池
 pub async fn create_db_pool() -> Result<DbPool, sqlx::Error> {
     let database_url = env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "postgresql://myuser:mypassword@localhost:5432/mydatabase".to_string());
+        .unwrap_or_else(|_| "postgresql://myuser:mypassword@localhost:5432/postgres".to_string());
 
     PgPoolOptions::new()
         .max_connections(5)

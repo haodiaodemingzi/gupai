@@ -116,7 +116,7 @@ pub async fn login(
 
 pub async fn guest_login(
     State(state): State<AppState>,
-    Json(request): Json<GuestLoginRequest>,
+    Json(_request): Json<GuestLoginRequest>,
 ) -> Result<impl IntoResponse, axum::http::StatusCode> {
     // 生成临时用户ID
     let user_id = uuid::Uuid::new_v4();

@@ -1,10 +1,10 @@
 /// API Configuration
 class ApiConfig {
   /// Base URL for HTTP API
-  static const String baseUrl = 'http://localhost:3000';
+  static const String baseUrl = 'http://192.168.123.178:3000';
 
   /// Base URL for WebSocket
-  static const String wsUrl = 'ws://localhost:3001';
+  static const String wsUrl = 'ws://192.168.123.178:3001';
 
   /// Connection timeout
   static const Duration connectTimeout = Duration(seconds: 10);

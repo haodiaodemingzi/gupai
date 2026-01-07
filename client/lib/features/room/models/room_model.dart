@@ -1,25 +1,53 @@
 class RoomModel {
   final String id;
   final String name;
+  final String roomCode;
+  final String hostId;
+  final int configId;
+  final int status;
+  final int maxPlayers;
+  final int currentPlayers;
+  final DateTime? createdAt;
+  
+  // 配置相关字段（从 config 获取）
   final int baseScore;
   final int minScore;
-  final int maxPlayers;
   final int multiplier;
-  final int status;
-  final int currentPlayers;
-  final String? roomCode;
 
   RoomModel({
     required this.id,
     required this.name,
-    required this.baseScore,
-    required this.minScore,
-    required this.maxPlayers,
-    required this.multiplier,
+    this.roomCode = '',
+    this.hostId = '',
+    this.configId = 1,
     required this.status,
+    this.maxPlayers = 3,
     this.currentPlayers = 0,
-    this.roomCode,
+    this.createdAt,
+    this.baseScore = 10,
+    this.minScore = 0,
+    this.multiplier = 1,
   });
+
+  /// 从后端 API 响应创建
+  factory RoomModel.fromJson(Map<String, dynamic> json) {
+    return RoomModel(
+      id: json['id'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      roomCode: json['room_code'] as String? ?? '',
+      hostId: json['host_id'] as String? ?? '',
+      configId: json['config_id'] as int? ?? 1,
+      status: json['status'] as int? ?? 0,
+      maxPlayers: json['max_players'] as int? ?? 3,
+      currentPlayers: json['current_players'] as int? ?? 0,
+      createdAt: json['created_at'] != null 
+          ? DateTime.tryParse(json['created_at'] as String) 
+          : null,
+      baseScore: json['base_score'] as int? ?? 10,
+      minScore: json['min_score'] as int? ?? 0,
+      multiplier: json['multiplier'] as int? ?? 1,
+    );
+  }
 
   factory RoomModel.fromConfig(Map<String, dynamic> config, {int currentPlayers = 0}) {
     return RoomModel(
@@ -51,6 +79,7 @@ class RoomModel {
       status: 1,
       currentPlayers: currentPlayers,
       roomCode: roomCode ?? generateRoomCode(),
+      createdAt: DateTime.now(),
     );
   }
 
@@ -63,14 +92,34 @@ class RoomModel {
     return {
       'id': id,
       'name': name,
+      'room_code': roomCode,
+      'host_id': hostId,
+      'config_id': configId,
+      'status': status,
+      'max_players': maxPlayers,
+      'current_players': currentPlayers,
+      'created_at': createdAt?.toIso8601String(),
       'base_score': baseScore,
       'min_score': minScore,
-      'max_players': maxPlayers,
       'multiplier': multiplier,
-      'status': status,
-      'current_players': currentPlayers,
-      'room_code': roomCode,
     };
+  }
+  
+  /// 是否可以加入
+  bool get canJoin => currentPlayers < maxPlayers && status == 0;
+  
+  /// 状态文本
+  String get statusText {
+    switch (status) {
+      case 0:
+        return '等待中';
+      case 1:
+        return '游戏中';
+      case 2:
+        return '已结束';
+      default:
+        return '未知';
+    }
   }
 }
 
