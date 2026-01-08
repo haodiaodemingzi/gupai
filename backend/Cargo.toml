@@ -2,4 +2,9 @@
 resolver = "2"
 members = [
     "server",
+    "crates/game",
+    "crates/auth",
+    "crates/websocket",
+    "crates/wallet",
+    "crates/ai",
 ]

@@ -26,6 +26,9 @@ pub enum GameError {
     #[error("玩家不存在: {0}")]
     PlayerNotFound(String),
 
+    #[error("房间不存在: {0}")]
+    RoomNotFound(String),
+
     #[error("房间已满")]
     RoomFull,
 

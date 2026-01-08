@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../models/room_model.dart';
 import '../../../features/auth/providers/auth_provider.dart';
 import '../../../features/game/views/game_table_view.dart';
+import '../../../features/debug/widgets/debug_panel.dart';
+import '../../../features/ai/services/ai_player_service.dart';
 
 class RoomDetailView extends ConsumerWidget {
   final Map<String, dynamic> config;
@@ -14,6 +17,10 @@ class RoomDetailView extends ConsumerWidget {
     required this.config,
     required this.isQuickStart,
   });
+
+  void _onAiPlayersChanged() {
+    // 触发重建以更新玩家列表
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -43,6 +50,9 @@ class RoomDetailView extends ConsumerWidget {
                     _buildRules(),
                     const SizedBox(height: 24),
                     _buildPlayers(),
+                    const SizedBox(height: 16),
+                    // 调试面板
+                    DebugPanel(onAiPlayersChanged: _onAiPlayersChanged),
                   ],
                 ),
               ),
@@ -216,11 +226,9 @@ class RoomDetailView extends ConsumerWidget {
   }
 
   Widget _buildPlayers() {
-    final players = [
-      {'name': '等待玩家', 'status': 'waiting', 'avatar': null},
-      {'name': '等待玩家', 'status': 'waiting', 'avatar': null},
-      {'name': '等待玩家', 'status': 'waiting', 'avatar': null},
-    ];
+    // 获取AI玩家列表
+    final aiPlayers = AiPlayerService.getAiPlayers();
+    final totalPlayers = 1 + aiPlayers.length; // 1个真人 + AI玩家
 
     return Card(
       child: Padding(
@@ -229,60 +237,136 @@ class RoomDetailView extends ConsumerWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              children: const [
-                Icon(Icons.people, color: AppTheme.primaryBlue),
-                SizedBox(width: 8),
+              children: [
+                const Icon(Icons.people, color: AppTheme.primaryBlue),
+                const SizedBox(width: 8),
                 Text(
-                  '当前玩家 (0/3)',
-                  style: TextStyle(
+                  '当前玩家 ($totalPlayers/3)',
+                  style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                if (aiPlayers.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.shade100,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '含 ${aiPlayers.length} 个AI',
+                      style: TextStyle(
+                        color: Colors.blue.shade700,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: players.map((player) {
-                return Column(
-                  children: [
-                    Container(
-                      width: 64,
-                      height: 64,
-                      decoration: BoxDecoration(
-                        color: Colors.grey[200],
-                        borderRadius: BorderRadius.circular(32),
-                      ),
-                      child: player['avatar'] != null
-                          ? ClipRRect(
-                              borderRadius: BorderRadius.circular(32),
-                              child: Image.network(
-                                player['avatar'] as String,
-                                fit: BoxFit.cover,
-                              ),
-                            )
-                          : const Icon(
-                              Icons.person,
-                              color: Colors.grey,
-                              size: 32,
-                            ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      player['name'] as String,
-                      style: TextStyle(
-                        color: Colors.grey[600],
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                );
-              }).toList(),
+              children: [
+                // 玩家位置 0: 我
+                _buildPlayerSlot(
+                  name: '我',
+                  isAi: false,
+                  avatar: null,
+                ),
+                // 玩家位置 1: AI玩家1或等待
+                if (aiPlayers.length > 0)
+                  _buildPlayerSlot(
+                    name: aiPlayers[0].name,
+                    isAi: true,
+                    avatar: null,
+                  )
+                else
+                  _buildPlayerSlot(
+                    name: '等待玩家',
+                    isAi: false,
+                    avatar: null,
+                  ),
+                // 玩家位置 2: AI玩家2或等待
+                if (aiPlayers.length > 1)
+                  _buildPlayerSlot(
+                    name: aiPlayers[1].name,
+                    isAi: true,
+                    avatar: null,
+                  )
+                else
+                  _buildPlayerSlot(
+                    name: '等待玩家',
+                    isAi: false,
+                    avatar: null,
+                  ),
+              ],
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildPlayerSlot({
+    required String name,
+    required bool isAi,
+    dynamic avatar,
+  }) {
+    return Column(
+      children: [
+        Container(
+          width: 64,
+          height: 64,
+          decoration: BoxDecoration(
+            color: isAi ? Colors.blue.shade100 : Colors.grey[200],
+            borderRadius: BorderRadius.circular(32),
+            border: Border.all(
+              color: isAi ? Colors.blue : Colors.grey,
+              width: 2,
+            ),
+          ),
+          child: Stack(
+            children: [
+              Center(
+                child: Icon(
+                  Icons.person,
+                  color: isAi ? Colors.blue.shade700 : Colors.grey,
+                  size: 32,
+                ),
+              ),
+              if (isAi)
+                Positioned(
+                  top: 0,
+                  right: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: const BoxDecoration(
+                      color: Colors.orange,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.android,
+                      size: 12,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          name,
+          style: TextStyle(
+            color: isAi ? Colors.blue.shade700 : Colors.grey[600],
+            fontSize: 12,
+            fontWeight: isAi ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+      ],
     );
   }
 
@@ -357,17 +441,22 @@ class RoomDetailView extends ConsumerWidget {
 
   void _enterRoom(BuildContext context, RoomModel room) {
     final roomCode = RoomModel.generateRoomCode();
+    final aiPlayers = AiPlayerService.getAiPlayers();
+
     final mockRoom = RoomModel.mock(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       name: room.name,
       baseScore: room.baseScore,
-      currentPlayers: 1,
+      currentPlayers: 1 + aiPlayers.length,
       roomCode: roomCode,
     );
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
-        builder: (_) => GameTableView(room: mockRoom),
+        builder: (_) => GameTableView(
+          room: mockRoom,
+          aiPlayers: aiPlayers,
+        ),
       ),
     );
   }

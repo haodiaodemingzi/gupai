@@ -5,6 +5,7 @@ use crate::deck::Deck;
 use crate::error::GameError;
 use crate::player::{Player, PlayerRole, PlayerState};
 use crate::rule::{CardAnalysis, GameRules};
+use crate::settlement::{GameBombs, Settlement, SettlementCalculator};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -29,6 +30,9 @@ pub struct GameState {
     pub last_played_cards: Option<(Uuid, Vec<Card>, CardAnalysis)>,
     pub pass_count: usize,
     pub winner: Option<PlayerRole>,
+    pub base_score: i32,                  // 底分
+    pub landlord_bid_multiplier: i32,     // 叫地主倍数 (1/2/3)
+    pub game_bombs: GameBombs,            // 炸弹/火箭统计
 }
 
 impl GameState {
@@ -42,6 +46,9 @@ impl GameState {
             last_played_cards: None,
             pass_count: 0,
             winner: None,
+            base_score: 1,           // 默认底分1
+            landlord_bid_multiplier: 1, // 默认叫地主倍数1
+            game_bombs: GameBombs::new(),
         }
     }
 
@@ -148,12 +155,19 @@ impl GameState {
         let player = self.players.get_mut(&player_id).unwrap();
         player.remove_cards(&cards)?;
 
+        // 检测炸弹/火箭
+        let is_finished = player.is_finished();
+        drop(player); // 释放借用
+        self.check_and_record_bomb(player_id, &cards);
+
         // 更新游戏状态
         self.last_played_cards = Some((player_id, cards.clone(), analysis));
         self.pass_count = 0;
 
         // 检查是否出完
-        if player.is_finished() {
+        if is_finished {
+            // 重新获取 player mutable 引用
+            let player = self.players.get_mut(&player_id).unwrap();
             player.state = PlayerState::Finished;
             let role = player.role.unwrap();
             self.winner = Some(role);
@@ -221,5 +235,55 @@ impl GameState {
     /// 获取可变玩家
     pub fn get_player_mut(&mut self, player_id: &Uuid) -> Option<&mut Player> {
         self.players.get_mut(player_id)
+    }
+
+    /// 设置底分
+    pub fn set_base_score(&mut self, score: i32) {
+        self.base_score = score.max(1);
+    }
+
+    /// 设置叫地主倍数
+    pub fn set_landlord_bid_multiplier(&mut self, multiplier: i32) {
+        self.landlord_bid_multiplier = multiplier.max(1).min(3);
+    }
+
+    /// 检测出牌是否为炸弹或火箭并记录
+    pub fn check_and_record_bomb(&mut self, player_id: Uuid, cards: &[Card]) {
+        let (bomb_count, rocket_count) = SettlementCalculator::count_bombs_and_rockets(cards);
+
+        if bomb_count > 0 || rocket_count > 0 {
+            let card_indices: Vec<usize> = (0..cards.len()).collect();
+            self.game_bombs.record_bomb(player_id, card_indices, rocket_count > 0);
+        }
+    }
+
+    /// 计算游戏结算
+    pub fn calculate_settlement(&self) -> Settlement {
+        let calculator = SettlementCalculator::new(
+            self.base_score,
+            self.landlord_bid_multiplier,
+        );
+
+        // 找到赢家
+        let winner_id = self.players.values()
+            .find(|p| p.state == PlayerState::Finished)
+            .map(|p| p.id)
+            .unwrap_or_else(|| {
+                // 如果没人出完牌，按角色判断
+                self.players.values()
+                    .find(|p| p.role == Some(PlayerRole::Landlord))
+                    .map(|p| p.id)
+                    .unwrap_or_else(|| self.players.keys().next().cloned().unwrap())
+            });
+
+        let players_vec: Vec<_> = self.players.values().collect();
+
+        calculator.calculate_settlement(
+            self.room_id.clone(),
+            &players_vec,
+            winner_id,
+            self.game_bombs.total_bombs,
+            self.game_bombs.total_rockets,
+        )
     }
 }

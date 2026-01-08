@@ -46,7 +46,8 @@ impl GameRules {
                         main_rank: cards[0].rank,
                         length: 1,
                     })
-                } else if sorted_ranks.contains(&Rank::SmallJoker) && sorted_ranks.contains(&Rank::BigJoker) {
+                } else if sorted_ranks.iter().any(|&r| *r == Rank::SmallJoker)
+                        && sorted_ranks.iter().any(|&r| *r == Rank::BigJoker) {
                     Ok(CardAnalysis {
                         card_type: CardType::Rocket,
                         main_rank: Rank::BigJoker,
@@ -73,11 +74,11 @@ impl GameRules {
                 if counts.contains(&4) {
                     Ok(CardAnalysis {
                         card_type: CardType::Bomb,
-                        main_rank: *sorted_ranks.iter().find(|&&r| rank_count[&r] == 4).unwrap(),
+                        main_rank: **sorted_ranks.iter().find(|&&r| rank_count[&r] == 4).unwrap(),
                         length: 1,
                     })
                 } else if counts.contains(&3) && counts.contains(&1) {
-                    let main_rank = *sorted_ranks.iter().find(|&&r| rank_count[&r] == 3).unwrap();
+                    let main_rank = **sorted_ranks.iter().find(|&&r| rank_count[&r] == 3).unwrap();
                     Ok(CardAnalysis {
                         card_type: CardType::TripleWithSingle,
                         main_rank,
@@ -90,16 +91,17 @@ impl GameRules {
             5 => {
                 // 三带二、顺子
                 if counts.contains(&3) && counts.contains(&2) {
-                    let main_rank = *sorted_ranks.iter().find(|&&r| rank_count[&r] == 3).unwrap();
+                    let main_rank = **sorted_ranks.iter().find(|&&r| rank_count[&r] == 3).unwrap();
                     Ok(CardAnalysis {
                         card_type: CardType::TripleWithPair,
                         main_rank,
                         length: 1,
                     })
                 } else if Self::is_straight(&sorted_ranks) {
+                    let min_rank = sorted_ranks.iter().min().unwrap();
                     Ok(CardAnalysis {
                         card_type: CardType::Straight,
-                        main_rank: **sorted_ranks.iter().min().unwrap(),
+                        main_rank: **min_rank,
                         length: 5,
                     })
                 } else {
@@ -109,33 +111,35 @@ impl GameRules {
             6 => {
                 // 四带二、顺子、连对(3对)、飞机
                 if counts.contains(&4) && counts.iter().filter(|&&c| c == 1).count() == 2 {
-                    let main_rank = *sorted_ranks.iter().find(|&&r| rank_count[&r] == 4).unwrap();
+                    let main_rank = **sorted_ranks.iter().find(|&&r| rank_count[&r] == 4).unwrap();
                     Ok(CardAnalysis {
                         card_type: CardType::FourWithTwo,
                         main_rank,
                         length: 1,
                     })
                 } else if counts.contains(&4) && counts.contains(&2) {
-                    let main_rank = *sorted_ranks.iter().find(|&&r| rank_count[&r] == 4).unwrap();
+                    let main_rank = **sorted_ranks.iter().find(|&&r| rank_count[&r] == 4).unwrap();
                     Ok(CardAnalysis {
                         card_type: CardType::FourWithTwoPairs,
                         main_rank,
                         length: 1,
                     })
                 } else if Self::is_consecutive_pairs(&sorted_ranks, &rank_count) {
+                    let min_rank = sorted_ranks.iter().min().unwrap();
                     Ok(CardAnalysis {
                         card_type: CardType::ConsecutivePairs,
-                        main_rank: **sorted_ranks.iter().min().unwrap(),
+                        main_rank: **min_rank,
                         length: 3,
                     })
                 } else if Self::is_straight(&sorted_ranks) {
+                    let min_rank = sorted_ranks.iter().min().unwrap();
                     Ok(CardAnalysis {
                         card_type: CardType::Straight,
-                        main_rank: **sorted_ranks.iter().min().unwrap(),
+                        main_rank: **min_rank,
                         length: 6,
                     })
                 } else if Self::is_airplane(&sorted_ranks, &rank_count) {
-                    let main_rank = *Self::get_airplane_main_rank(&sorted_ranks, &rank_count);
+                    let main_rank = Self::get_airplane_main_rank(&sorted_ranks, &rank_count);
                     Ok(CardAnalysis {
                         card_type: CardType::Airplane,
                         main_rank,
@@ -148,19 +152,21 @@ impl GameRules {
             _ => {
                 // 更复杂的牌型分析
                 if Self::is_straight(&sorted_ranks) {
+                    let min_rank = sorted_ranks.iter().min().unwrap();
                     Ok(CardAnalysis {
                         card_type: CardType::Straight,
-                        main_rank: **sorted_ranks.iter().min().unwrap(),
+                        main_rank: **min_rank,
                         length: cards.len(),
                     })
                 } else if Self::is_consecutive_pairs(&sorted_ranks, &rank_count) {
+                    let min_rank = sorted_ranks.iter().min().unwrap();
                     Ok(CardAnalysis {
                         card_type: CardType::ConsecutivePairs,
-                        main_rank: **sorted_ranks.iter().min().unwrap(),
+                        main_rank: **min_rank,
                         length: cards.len() / 2,
                     })
                 } else if Self::is_airplane(&sorted_ranks, &rank_count) {
-                    let main_rank = *Self::get_airplane_main_rank(&sorted_ranks, &rank_count);
+                    let main_rank = Self::get_airplane_main_rank(&sorted_ranks, &rank_count);
                     // TODO: 判断是飞机、飞机带单还是飞机带对
                     Ok(CardAnalysis {
                         card_type: CardType::Airplane,
@@ -194,12 +200,14 @@ impl GameRules {
         ];
 
         for i in 0..ranks.len() {
-            let pos = valid_ranks.iter().position(|&r| r == **ranks[i]);
+            let rank_ref = ranks[i];
+            let pos = valid_ranks.iter().position(|r| *r == *rank_ref);
             if pos.is_none() {
                 return false;
             }
             if i > 0 {
-                let prev_pos = valid_ranks.iter().position(|&r| r == **ranks[i-1]).unwrap();
+                let prev_rank_ref = ranks[i-1];
+                let prev_pos = valid_ranks.iter().position(|r| *r == *prev_rank_ref).unwrap();
                 if pos != Some(prev_pos + 1) {
                     return false;
                 }

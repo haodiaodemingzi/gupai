@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../features/room/models/room_model.dart';
+import '../../../features/ai/services/ai_player_service.dart';
 import '../providers/game_provider.dart';
 import '../models/poker_card.dart';
 import '../models/card_type.dart';
@@ -10,8 +11,13 @@ import '../logic/poker_rules.dart';
 
 class GameTableView extends ConsumerStatefulWidget {
   final RoomModel room;
+  final List<AiPlayer>? aiPlayers;
 
-  const GameTableView({super.key, required this.room});
+  const GameTableView({
+    super.key,
+    required this.room,
+    this.aiPlayers,
+  });
 
   @override
   ConsumerState<GameTableView> createState() => _GameTableViewState();
@@ -29,11 +35,32 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
     ]);
-    
+
     // Start game after build
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(gameProvider.notifier).startNewGame();
+      _startGameWithAiPlayers();
     });
+  }
+
+  void _startGameWithAiPlayers() {
+    final aiPlayers = widget.aiPlayers ?? [];
+    final gameController = ref.read(gameProvider.notifier);
+
+    // Set player names based on AI players
+    final playerNames = ['我'];
+    if (aiPlayers.isNotEmpty) {
+      playerNames.add(aiPlayers[0].name);
+    } else {
+      playerNames.add('下家');
+    }
+    if (aiPlayers.length > 1) {
+      playerNames.add(aiPlayers[1].name);
+    } else {
+      playerNames.add('上家');
+    }
+
+    // Start the game
+    gameController.startNewGameWithPlayerNames(playerNames);
   }
 
   @override

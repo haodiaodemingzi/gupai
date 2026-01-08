@@ -23,11 +23,19 @@ pub enum Message {
     StartGame {
         room_id: String,
     },
+    LandlordCall {
+        room_id: String,
+    },
     PlayCards {
         room_id: String,
         cards: Vec<String>,
     },
     PassTurn {
+        room_id: String,
+    },
+
+    // 洗牌请求 (后端洗牌)
+    ShuffleRequest {
         room_id: String,
     },
 
@@ -39,6 +47,54 @@ pub enum Message {
     System {
         message: String,
     },
+}
+
+/// 游戏相关响应消息
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum GameMessage {
+    // 洗牌完成
+    ShuffleDone {
+        room_id: String,
+        shuffled: bool,
+        seed: Option<String>,  // 可选的种子，用于验证
+    },
+
+    // 游戏开始
+    GameStart {
+        room_id: String,
+        hand_cards: Vec<String>,
+        bottom_cards: Vec<String>,
+        landlord_id: Option<Uuid>,
+    },
+
+    // 出牌广播
+    PlayCardsBroadcast {
+        room_id: String,
+        player_id: Uuid,
+        cards: Vec<String>,
+        card_type: String,
+    },
+
+    // 游戏结束/结算
+    GameOver {
+        room_id: String,
+        winner_id: Uuid,
+        winner_role: String,  // "Landlord" or "Peasant"
+        scores: Vec<PlayerScoreResult>,
+        bomb_count: u32,
+        rocket_count: u32,
+        total_multiplier: i32,
+    },
+}
+
+/// 玩家结算结果
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PlayerScoreResult {
+    pub player_id: Uuid,
+    pub nickname: String,
+    pub is_winner: bool,
+    pub score_change: i32,
 }
 
 /// WebSocket响应

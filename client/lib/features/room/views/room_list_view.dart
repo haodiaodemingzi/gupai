@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../features/ai/services/ai_player_service.dart';
 import '../models/room_model.dart';
 import '../services/room_service.dart';
 import 'create_room_view.dart';
 import 'room_search_view.dart';
 import 'room_detail_view.dart';
+import '../../../features/game/views/game_table_view.dart';
 
 class RoomListView extends StatefulWidget {
   const RoomListView({super.key});
@@ -17,11 +19,20 @@ class RoomListView extends StatefulWidget {
 class _RoomListViewState extends State<RoomListView> {
   List<RoomModel> _rooms = [];
   bool _isLoading = false;
+  bool _isSoloMode = false;
 
   @override
   void initState() {
     super.initState();
     _loadRooms();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 检查是否是单机模式
+    // 在 didChangeDependencies 中可以安全地访问 ModalRoute
+    _isSoloMode = ModalRoute.of(context)?.settings.arguments == 'solo';
   }
 
   Future<void> _loadRooms() async {
@@ -87,24 +98,42 @@ class _RoomListViewState extends State<RoomListView> {
   }
 
   Widget _buildHeader() {
+    final isSolo = _isSoloMode;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [AppTheme.primaryBlue, Color(0xFF64B5F6)],
+        gradient: LinearGradient(
+          colors: isSolo
+              ? [Colors.orange, Color(0xFFFFB74D)]
+              : [AppTheme.primaryBlue, Color(0xFF64B5F6)],
         ),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
-        children: const [
+        children: [
           Icon(Icons.casino, color: Colors.white, size: 36),
-          SizedBox(width: 12),
-          Text(
-            '斗地主 - 经典三人对战',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isSolo ? '单机模式 - 与AI对战' : '斗地主 - 经典三人对战',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                if (isSolo)
+                  const Text(
+                    '自动匹配2个AI玩家',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13,
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
@@ -113,6 +142,47 @@ class _RoomListViewState extends State<RoomListView> {
   }
 
   Widget _buildQuickActions() {
+    if (_isSoloMode) {
+      return Row(
+        children: [
+          Expanded(
+            flex: 2,
+            child: ElevatedButton.icon(
+              onPressed: _startQuickGame,
+              icon: const Icon(Icons.bolt),
+              label: const Text('快速开始'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: ElevatedButton.icon(
+              onPressed: () {
+                Navigator.of(context).pop();
+              },
+              icon: const Icon(Icons.arrow_back),
+              label: const Text('返回'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.grey,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     return Row(
       children: [
         _buildActionButton(
@@ -368,5 +438,39 @@ class _RoomListViewState extends State<RoomListView> {
         SnackBar(content: Text('加入失败: $e')),
       );
     }
+  }
+
+  void _startQuickGame() {
+    // 创建包含2个AI玩家的房间
+    AiPlayerService.clearAll();
+    AiPlayerService.generateForRoom(
+      RoomModel.mock(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        name: '单机模式',
+        baseScore: 10,
+        currentPlayers: 1,
+      ),
+      count: 2,
+    );
+
+    final roomCode = RoomModel.generateRoomCode();
+    final mockRoom = RoomModel.mock(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      name: '单机模式 - 与AI对战',
+      baseScore: 10,
+      currentPlayers: 3,
+      roomCode: roomCode,
+    );
+
+    final aiPlayers = AiPlayerService.getAiPlayers();
+
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute(
+        builder: (_) => GameTableView(
+          room: mockRoom,
+          aiPlayers: aiPlayers,
+        ),
+      ),
+    );
   }
 }

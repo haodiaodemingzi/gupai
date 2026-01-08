@@ -36,6 +36,7 @@ class GameHallView extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    _buildQuickPlaySection(context),
                     _buildSectionHeader('热门游戏', '全部 ${games.length} 款'),
                     const SizedBox(height: 12),
                     _buildGameGrid(context, games),
@@ -175,6 +176,94 @@ class GameHallView extends ConsumerWidget {
           ),
       ],
     );
+  }
+
+  Widget _buildQuickPlaySection(BuildContext context) {
+    return Column(
+      children: [
+        _buildSectionHeader('快速开始', null),
+        const SizedBox(height: 12),
+        Card(
+          elevation: 3,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(
+              color: Colors.orange.withValues(alpha: 0.5),
+              width: 2,
+            ),
+          ),
+          child: InkWell(
+            onTap: () => _startSoloMode(context),
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.orange.withValues(alpha: 0.1),
+                    Colors.red.withValues(alpha: 0.1),
+                  ],
+                ),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 64,
+                    height: 64,
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: const Center(
+                      child: Text(
+                        '🤖',
+                        style: TextStyle(fontSize: 32),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: const [
+                        Text(
+                          '单机模式',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          '与AI对战，随时随地开始游戏',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Icon(
+                    Icons.arrow_forward_ios,
+                    color: Colors.orange,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  void _startSoloMode(BuildContext context) {
+    // 直接跳转到斗地主房间列表，传递solo模式参数
+    Navigator.of(context).pushNamed('/room/list', arguments: 'solo');
   }
 
   Widget _buildGameGrid(BuildContext context, List<GameModel> games) {

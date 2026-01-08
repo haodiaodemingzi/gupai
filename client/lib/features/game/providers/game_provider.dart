@@ -3,7 +3,16 @@ import 'package:flutter/foundation.dart';
 import '../models/poker_card.dart';
 import '../models/card_type.dart';
 import '../logic/poker_rules.dart';
+import '../../ai/services/ai_player_service.dart';
 import 'dart:math';
+
+/// 游戏阶段枚举（同步后端GamePhase）
+enum GamePhase {
+  waiting,    // 等待中
+  bidding,    // 叫地主
+  playing,    // 出牌中
+  finished,   // 已结束
+}
 
 enum GameStage {
   idle,       // 未开始
@@ -120,6 +129,77 @@ class GameState {
 
 class GameController extends StateNotifier<GameState> {
   GameController() : super(GameState.initial());
+
+  /// 开始新游戏（带玩家名称）
+  Future<void> startNewGameWithPlayerNames(List<String> playerNames) async {
+    // 1. 重置状态，使用自定义玩家名称
+    final playerStates = <PlayerState>[];
+    for (int i = 0; i < 3; i++) {
+      playerStates.add(PlayerState(
+        id: i,
+        name: playerNames[i] ?? ['我', '下家', '上家'][i],
+        hand: [],
+        score: 1000,
+      ));
+    }
+
+    state = GameState(
+      stage: GameStage.dealing,
+      players: playerStates,
+    );
+
+    // 2. 洗牌
+    final deck = PokerCard.createDeck();
+    deck.shuffle();
+
+    // 3. 准备发牌
+    final bottomCards = deck.sublist(deck.length - 3);
+    final playDeck = deck.sublist(0, deck.length - 3);
+
+    final p0 = <PokerCard>[];
+    final p1 = <PokerCard>[];
+    final p2 = <PokerCard>[];
+
+    // 模拟逐张发牌过程
+    for (int i = 0; i < playDeck.length; i++) {
+      if (i % 3 == 0) {
+        p0.add(playDeck[i]);
+      } else if (i % 3 == 1) {
+        p1.add(playDeck[i]);
+      } else {
+        p2.add(playDeck[i]);
+      }
+
+      // 每发几张牌更新一次状态，产生动画感
+      if (i % 6 == 5 || i == playDeck.length - 1) {
+        final currentP0 = List<PokerCard>.from(p0)..sort();
+        final currentP1 = List<PokerCard>.from(p1)..sort();
+        final currentP2 = List<PokerCard>.from(p2)..sort();
+
+        state = state.copyWith(
+          players: [
+            state.players[0].copyWith(hand: currentP0),
+            state.players[1].copyWith(hand: currentP1),
+            state.players[2].copyWith(hand: currentP2),
+          ],
+        );
+        await Future.delayed(const Duration(milliseconds: 150));
+      }
+    }
+
+    // 4. 进入叫地主阶段
+    final firstBidder = Random().nextInt(3);
+    state = state.copyWith(
+      landlordCards: bottomCards,
+      stage: GameStage.bidding,
+      currentTurn: firstBidder,
+      currentBidScore: 0,
+      bidCount: 0,
+      firstBidder: firstBidder,
+    );
+
+    _checkAiTurn();
+  }
 
   /// 开始新游戏
   Future<void> startNewGame() async {
@@ -363,66 +443,232 @@ class GameController extends StateNotifier<GameState> {
     if (state.stage == GameStage.settlement) return;
 
     debugPrint('AI turn: $turn');
-    
-    // 模拟思考时间
-    await Future.delayed(const Duration(milliseconds: 1500));
-    
+
+    // 获取AI难度
+    AiDifficulty difficulty = AiDifficulty.normal;
+    if (AiPlayerService.isAiPlayer(turn)) {
+      difficulty = AiPlayerService.getAiDifficulty(turn);
+    }
+
+    // 模拟思考时间（根据难度调整）
+    int thinkTime = 1500;
+    if (difficulty == AiDifficulty.easy) {
+      thinkTime = 1000;
+    } else if (difficulty == AiDifficulty.hard) {
+      thinkTime = 2000;
+    }
+    await Future.delayed(Duration(milliseconds: thinkTime));
+
     // 如果状态变了（比如被重置），停止
     if (state.currentTurn != turn) return;
-    
+
     if (state.stage == GameStage.bidding) {
-      // AI 叫分逻辑：降低叫3分的概率，给玩家更多机会
-      // 20% 叫3分，40% 不叫，40% 叫1-2分
-      final r = Random().nextInt(100);
-      if (r < 20) {
-        bid(3);
-      } else if (r < 60) {
-        bid(0);
-      } else {
-        bid(Random().nextInt(2) + 1);
-      }
+      _makeAiBid(turn, difficulty);
     } else if (state.stage == GameStage.playing) {
-      // AI 出牌逻辑
-      final aiHand = state.players[turn].hand;
-      
-      // 如果是可以自由出牌（自己是上一手出牌者，或者上一手被清空了）
-      bool isFreePlay = (state.lastPlayerId == null || state.lastPlayerId == turn);
-      
-      if (isFreePlay) {
-        // 策略：出最小的单张
-        if (aiHand.isNotEmpty) {
-           // 找最小的
-           playCards([aiHand.last]); // 因为是降序，last 是最小的
-        }
-      } else {
-        // 管牌逻辑
-        // 策略：如果是单张，找个刚好大的。管不上就过。
-        final targetType = state.lastHandType!;
-        
-        // 简单实现：只管单张
-        if (targetType.type == CardType.single) {
-          final targetRank = targetType.value;
-          // 找所有比它大的单张 (从后往前找小的)
-          PokerCard? toPlay;
-          for (int i = aiHand.length - 1; i >= 0; i--) {
-            if (aiHand[i].rank > targetRank) {
-              toPlay = aiHand[i];
-              break;
-            }
-          }
-          
-          if (toPlay != null) {
-            playCards([toPlay]);
-          } else {
-            pass();
-          }
+      _makeAiPlay(turn, difficulty);
+    }
+  }
+
+  void _makeAiBid(int aiId, AiDifficulty difficulty) {
+    final hand = state.players[aiId].hand;
+    final hasHighCards = hand.where((c) => c.rank >= 14).length; // A, 2, 大小王
+    final hasGoodCards = hand.where((c) => c.rank >= 12).length; // K, A, 2, 大小王
+
+    int score = 0;
+    final r = Random().nextInt(100);
+
+    switch (difficulty) {
+      case AiDifficulty.easy:
+        // 简单AI：很少叫分
+        if (r < 15 && hasHighCards >= 2) {
+          score = 3;
+        } else if (r < 40) {
+          score = 1;
         } else {
-          // 其它牌型太复杂，AI 先全部 pass
-          // 除非有炸弹？ Mock AI 先 Pass
-          pass();
+          score = 0;
         }
+        break;
+
+      case AiDifficulty.normal:
+        // 普通AI：适中的叫分策略
+        if (hasHighCards >= 3) {
+          if (r < 40) score = 3;
+          else if (r < 70) score = 2;
+          else score = 1;
+        } else if (hasGoodCards >= 2) {
+          if (r < 30) score = 2;
+          else if (r < 60) score = 1;
+          else score = 0;
+        } else {
+          if (r < 20) score = 1;
+          else score = 0;
+        }
+        break;
+
+      case AiDifficulty.hard:
+        // 困难AI：更积极的叫分
+        if (hasHighCards >= 2) {
+          if (r < 60) score = 3;
+          else if (r < 85) score = 2;
+          else score = 1;
+        } else if (hasGoodCards >= 3) {
+          if (r < 50) score = 2;
+          else if (r < 80) score = 1;
+          else score = 0;
+        } else {
+          if (r < 35) score = 1;
+          else score = 0;
+        }
+        break;
+    }
+
+    bid(score);
+  }
+
+  void _makeAiPlay(int aiId, AiDifficulty difficulty) {
+    final aiHand = state.players[aiId].hand;
+    final isFreePlay = (state.lastPlayerId == null || state.lastPlayerId == aiId);
+
+    if (isFreePlay) {
+      // 自由出牌策略
+      _playFreeHand(aiHand, difficulty);
+    } else {
+      // 管牌策略
+      _playBeatingHand(aiId, difficulty);
+    }
+  }
+
+  void _playFreeHand(List<PokerCard> hand, AiDifficulty difficulty) {
+    if (hand.isEmpty) return;
+
+    // 按牌型分组
+    final groups = _groupCards(hand);
+
+    switch (difficulty) {
+      case AiDifficulty.easy:
+        // 简单AI：随机出牌或出最小的
+        if (Random().nextInt(100) < 30 && groups.isNotEmpty) {
+          final randomGroup = groups.values.elementAt(Random().nextInt(groups.length));
+          playCards(randomGroup.toList());
+        } else {
+          playCards([hand.last]); // 出最小的单张
+        }
+        break;
+
+      case AiDifficulty.normal:
+        // 普通AI：优先出小牌组合
+        if (groups.containsKey(2) && groups[2]!.length >= 3) {
+          // 出三张
+          playCards(groups[2]!.take(3).toList());
+        } else if (groups.containsKey(2) && groups[2]!.length >= 2) {
+          // 出对子
+          playCards(groups[2]!.take(2).toList());
+        } else {
+          // 出单张
+          playCards([hand.last]);
+        }
+        break;
+
+      case AiDifficulty.hard:
+        // 困难AI：更智能的出牌
+        // 优先出能带走更多牌的组合
+        if (groups.containsKey(3) && groups[3]!.length >= 2) {
+          // 飞机或炸弹
+          playCards(groups[3]!.take(3).toList());
+        } else if (groups.containsKey(2) && groups[2]!.length >= 3) {
+          // 三连对
+          final pairs = groups[2]!.take(6).toList();
+          playCards(pairs);
+        } else if (groups.containsKey(2) && groups[2]!.length >= 2) {
+          // 出对子
+          playCards(groups[2]!.take(2).toList());
+        } else {
+          // 出单张
+          playCards([hand.last]);
+        }
+        break;
+    }
+  }
+
+  void _playBeatingHand(int aiId, AiDifficulty difficulty) {
+    final targetType = state.lastHandType!;
+    final aiHand = state.players[aiId].hand;
+
+    // 尝试找到能管住上一手的牌
+    final beatingCards = _findBeatingCards(aiHand, targetType);
+
+    if (beatingCards.isEmpty) {
+      pass();
+      return;
+    }
+
+    // 根据难度决定是否要管
+    final r = Random().nextInt(100);
+    bool shouldPlay = true;
+
+    switch (difficulty) {
+      case AiDifficulty.easy:
+        shouldPlay = r < 60; // 60%概率管牌
+        break;
+      case AiDifficulty.normal:
+        shouldPlay = r < 80; // 80%概率管牌
+        break;
+      case AiDifficulty.hard:
+        shouldPlay = r < 95; // 95%概率管牌
+        break;
+    }
+
+    if (shouldPlay) {
+      // 选择最小的能管住的牌
+      final minBeating = beatingCards.reduce((a, b) => a.rank < b.rank ? a : b);
+      playCards([minBeating]);
+    } else {
+      pass();
+    }
+  }
+
+  Map<int, List<PokerCard>> _groupCards(List<PokerCard> hand) {
+    final groups = <int, List<PokerCard>>{};
+    for (final card in hand) {
+      groups.putIfAbsent(card.rank, () => []).add(card);
+    }
+    // 按rank排序
+    for (final key in groups.keys) {
+      groups[key]!.sort();
+    }
+    return groups;
+  }
+
+  List<PokerCard> _findBeatingCards(List<PokerCard> hand, HandType targetType) {
+    final beatingCards = <PokerCard>[];
+
+    // 检查炸弹和王炸
+    final groups = _groupCards(hand);
+    for (final cards in groups.values) {
+      if (cards.length >= 4) {
+        // 炸弹可以打任意牌型
+        beatingCards.addAll(cards);
       }
     }
+
+    // 检查能否用普通牌型管住
+    for (final card in hand) {
+      if (_canBeat(card, targetType)) {
+        beatingCards.add(card);
+      }
+    }
+
+    return beatingCards;
+  }
+
+  bool _canBeat(PokerCard card, HandType targetType) {
+    if (targetType.type == CardType.single) {
+      return card.rank > targetType.value;
+    } else if (targetType.type == CardType.pair) {
+      // 需要找到相同rank的牌
+      return false; // 简化实现
+    }
+    return false;
   }
 }
 
