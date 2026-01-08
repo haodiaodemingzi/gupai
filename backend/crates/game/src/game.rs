@@ -175,6 +175,19 @@ impl GameState {
             return Ok(());
         }
 
+        // 检查是否只有一个玩家还有牌（其他玩家都已出完）
+        let active_players: Vec<_> = self.players.values()
+            .filter(|p| p.state != PlayerState::Finished)
+            .collect();
+
+        if active_players.len() == 1 {
+            // 只有一个玩家还有牌，游戏结束
+            let last_player = active_players[0];
+            let role = last_player.role.unwrap();
+            self.winner = Some(role);
+            self.phase = GamePhase::Finished;
+        }
+
         // 下一个玩家
         self.next_player();
 
@@ -192,8 +205,13 @@ impl GameState {
         }
 
         // 如果是首出，不能过
-        if self.last_played_cards.is_none() || self.last_played_cards.as_ref().unwrap().0 == player_id {
+        if self.last_played_cards.is_none() {
             return Err(GameError::InvalidPlay("首出不能过".to_string()));
+        }
+
+        // 检查是否连续两次过牌（但第一个出牌的玩家可以重出）
+        if self.last_played_cards.as_ref().unwrap().0 == player_id {
+            return Err(GameError::InvalidPlay("连续出牌者不能过".to_string()));
         }
 
         self.players.get_mut(&player_id).unwrap().pass();
@@ -216,12 +234,26 @@ impl GameState {
         let player_ids: Vec<_> = self.players.keys().cloned().collect();
 
         let pos = player_ids.iter().position(|&id| id == current).unwrap();
-        let next_pos = (pos + 1) % player_ids.len();
-        self.current_player = Some(player_ids[next_pos]);
+        let len = player_ids.len();
 
-        // 重置玩家状态
+        // 找到下一个未结束的玩家
+        let mut next_pos = pos;
+        for _ in 0..len {
+            next_pos = (next_pos + 1) % len;
+            let next_id = player_ids[next_pos];
+
+            // 检查玩家是否已结束
+            if let Some(player) = self.players.get(&next_id) {
+                if player.state != PlayerState::Finished {
+                    self.current_player = Some(next_id);
+                    break;
+                }
+            }
+        }
+
+        // 重置玩家状态（除了已结束的玩家）
         for player in self.players.values_mut() {
-            if player.state == PlayerState::Passed {
+            if player.state == PlayerState::Passed && player.state != PlayerState::Finished {
                 player.state = PlayerState::Playing;
             }
         }
