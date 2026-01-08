@@ -368,19 +368,19 @@ class GameSyncService {
     CardSuit suit;
     switch (suitChar) {
       case 'S':
-        suit = CardSuit.spade;
+        suit = Suit.spade;
         break;
       case 'H':
-        suit = CardSuit.heart;
+        suit = Suit.heart;
         break;
       case 'D':
-        suit = CardSuit.diamond;
+        suit = Suit.diamond;
         break;
       case 'C':
-        suit = CardSuit.club;
+        suit = Suit.club;
         break;
       case 'J':
-        suit = CardSuit.joker;
+        suit = Suit.none;
         break;
       default:
         throw FormatException('未知花色: $suitChar');
@@ -444,11 +444,11 @@ class GameSyncService {
   /// 编码卡牌为字符串
   String _encodeCard(PokerCard card) {
     final suitChar = switch (card.suit) {
-      CardSuit.spade => 'S',
-      CardSuit.heart => 'H',
-      CardSuit.diamond => 'D',
-      CardSuit.club => 'C',
-      CardSuit.joker => 'J',
+      Suit.spade => 'S',
+      Suit.heart => 'H',
+      Suit.diamond => 'D',
+      Suit.club => 'C',
+      Suit.none => 'J',
     };
 
     final rankStr = switch (card.rank) {
