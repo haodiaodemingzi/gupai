@@ -11,3 +11,8 @@ serde_json = "1.0"
 uuid = { version = "1.6", features = ["v4", "serde"] }
 anyhow = "1.0"
 thiserror = "1.0"
+chrono = { version = "0.4", features = ["serde"] }
+tracing = "0.1"
+
+# workspace dependencies
+doudizhu-wallet = { path = "../wallet" }

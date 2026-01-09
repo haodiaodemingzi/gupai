@@ -1,7 +1,8 @@
 //! 消息处理器
 
 use crate::message::{Message, Response, GameMessage, PlayerScoreResult};
-use doudizhu_game::{GameManager, Player, PlayerRole, PlayerState, Card, Suit, Rank, GamePhase};
+use crate::websocket::router::MessageRouter;
+use doudizhu_game::{GameManager, Player, PlayerRole, PlayerState, Card, Suit, Rank, GamePhase, SettlementProcessor};
 use serde_json;
 use tokio::sync::mpsc;
 use tracing::{info, warn, error};
@@ -12,6 +13,8 @@ pub struct MessageHandler {
     pub sender: mpsc::UnboundedSender<String>,
     /// 游戏管理器 (全局共享)
     pub game_manager: std::sync::Arc<std::sync::Mutex<GameManager>>,
+    /// 结算处理器
+    pub settlement_processor: SettlementProcessor,
 }
 
 /// 将卡牌字符串转换为卡牌对象
@@ -65,8 +68,16 @@ fn card_to_string(card: &Card) -> String {
 }
 
 impl MessageHandler {
-    pub fn new(sender: mpsc::UnboundedSender<String>, game_manager: std::sync::Arc<std::sync::Mutex<GameManager>>) -> Self {
-        Self { sender, game_manager }
+    pub fn new(
+        sender: mpsc::UnboundedSender<String>,
+        game_manager: std::sync::Arc<std::sync::Mutex<GameManager>>,
+        settlement_processor: SettlementProcessor,
+    ) -> Self {
+        Self {
+            sender,
+            game_manager,
+            settlement_processor,
+        }
     }
 
     /// 处理消息
@@ -266,6 +277,9 @@ impl MessageHandler {
         let player_id = Uuid::parse_str(&user_id)
             .map_err(|_| format!("无效的玩家ID: {}", user_id))?;
 
+        // 保存卡牌字符串的副本用于广播
+        let cards_for_broadcast = cards.clone();
+
         // 将卡牌字符串转换为Card对象
         let mut card_objects = Vec::new();
         for card_str in cards {
@@ -282,7 +296,7 @@ impl MessageHandler {
                 let response = GameMessage::PlayCardsBroadcast {
                     room_id: room_id.clone(),
                     player_id,
-                    cards: cards.clone(),
+                    cards: cards_for_broadcast,
                     card_type: "Single".to_string(), // TODO: 实现牌型分析
                 };
 
@@ -348,13 +362,18 @@ impl MessageHandler {
     }
 
     /// 发送游戏结束消息
-    async fn send_game_over(&self, manager: &mut std::sync::MutexGuard<GameManager>, room_id: &str) -> Result<(), String> {
+    async fn send_game_over<'a>(&'a self, manager: &'a mut std::sync::MutexGuard<'_, GameManager>, room_id: &'a str) -> Result<(), String> {
         let game = manager.get_game(room_id)
             .ok_or_else(|| format!("游戏不存在: {}", room_id))?;
 
-        // 计算结算
-        let settlement = manager.get_settlement(room_id)
-            .ok_or_else(|| format!("无法计算结算: {}", room_id))?;
+        // 生成游戏会话ID
+        let game_session_id = Uuid::new_v4();
+
+        // 使用结算处理器计算并存储积分
+        let settlement = self.settlement_processor
+            .process_settlement(manager, room_id, game_session_id)
+            .await
+            .map_err(|e| format!("结算处理失败: {}", e))?;
 
         // 生成玩家结算结果
         let scores = settlement.scores.iter().map(|ps| {
@@ -390,7 +409,7 @@ impl MessageHandler {
 
         self.sender.send(json).map_err(|e| e.to_string())?;
 
-        info!("游戏结束消息已发送: {}", room_id);
+        info!("游戏结束消息已发送: {}, 结算已存储", room_id);
         Ok(())
     }
 

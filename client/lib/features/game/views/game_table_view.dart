@@ -8,6 +8,7 @@ import '../providers/game_provider.dart';
 import '../models/poker_card.dart';
 import '../models/card_type.dart';
 import '../logic/poker_rules.dart';
+import '../widgets/score/score_detail_dialog.dart';
 
 class GameTableView extends ConsumerStatefulWidget {
   final RoomModel room;
@@ -1065,29 +1066,33 @@ class _GameTableViewState extends ConsumerState<GameTableView> {
   }
   
   void _showSettlementDialog(BuildContext context, GameState state) {
+    // 找到胜利者（手牌为空的玩家）
+    final winner = state.players.firstWhere((p) => p.hand.isEmpty);
+    final winnerId = winner.id;
+
+    // 生成玩家得分结果
+    final scoreResults = state.players.map((player) {
+      final isWinner = player.id == winnerId;
+      // 这里应该从实际的积分计算中获取，但为了演示使用简化计算
+      final scoreChange = isWinner ? 10 : -10;
+
+      return PlayerScoreResult(
+        playerId: player.id.toString(),
+        nickname: player.name,
+        isWinner: isWinner,
+        scoreChange: scoreChange,
+      );
+    }).toList();
+
+    // 使用ScoreDetailDialog显示积分详情
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        title: const Text('游戏结束'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('胜负结算', style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            // 简单显示赢家，因为没做具体分数计算
-            Text('${state.players.firstWhere((p) => p.hand.isEmpty).name} 获胜!'),
-          ],
-        ),
-        actions: [
-          ElevatedButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              ref.read(gameProvider.notifier).startNewGame();
-            },
-            child: const Text('再来一局'),
-          ),
-        ],
+      builder: (context) => ScoreDetailDialog(
+        scores: scoreResults,
+        totalMultiplier: state.totalMultiplier ?? 1,
+        bombCount: state.bombCount ?? 0,
+        rocketCount: state.rocketCount ?? 0,
       ),
     );
   }

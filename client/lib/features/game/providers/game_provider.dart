@@ -4,6 +4,7 @@ import '../models/poker_card.dart';
 import '../models/card_type.dart';
 import '../logic/poker_rules.dart';
 import '../../ai/services/ai_player_service.dart';
+import '../services/game_sync_service.dart';
 import 'dart:math';
 
 /// 游戏阶段枚举（同步后端GamePhase）
@@ -71,6 +72,9 @@ class GameState {
   final int currentBidScore; // 当前叫分 (0, 1, 2, 3)
   final int bidCount; // 已叫分人数
   final int firstBidder; // 第一个叫分的人
+  final int? bombCount; // 炸弹数量
+  final int? rocketCount; // 火箭数量
+  final int? totalMultiplier; // 总倍数
 
   const GameState({
     required this.stage,
@@ -84,6 +88,9 @@ class GameState {
     this.currentBidScore = 0,
     this.bidCount = 0,
     this.firstBidder = 0,
+    this.bombCount,
+    this.rocketCount,
+    this.totalMultiplier,
   });
 
   static GameState initial() {
@@ -110,6 +117,9 @@ class GameState {
     int? bidCount,
     int? firstBidder,
     bool clearLastPlay = false,
+    int? bombCount,
+    int? rocketCount,
+    int? totalMultiplier,
   }) {
     return GameState(
       stage: stage ?? this.stage,
@@ -123,12 +133,110 @@ class GameState {
       currentBidScore: currentBidScore ?? this.currentBidScore,
       bidCount: bidCount ?? this.bidCount,
       firstBidder: firstBidder ?? this.firstBidder,
+      bombCount: bombCount ?? this.bombCount,
+      rocketCount: rocketCount ?? this.rocketCount,
+      totalMultiplier: totalMultiplier ?? this.totalMultiplier,
     );
   }
 }
 
 class GameController extends StateNotifier<GameState> {
   GameController() : super(GameState.initial());
+
+  /// 当前玩家ID（简化版，实际应用中应该是当前登录用户）
+  int? get currentPlayerId => 0; // 假设当前用户ID为0
+
+  /// 当前玩家手牌
+  List<PokerCard>? get currentPlayerHand {
+    if (state.players.isEmpty) return null;
+    return state.players[0].hand;
+  }
+
+  /// 上一手出牌
+  ({List<PokerCard> cards, HandType type, int playerId})? get lastPlay {
+    if (state.lastPlayerId == null) return null;
+    return (
+      cards: state.lastPlayedCards,
+      type: state.lastHandType ?? const HandType(type: CardType.single, value: 0, count: 1),
+      playerId: state.lastPlayerId!,
+    );
+  }
+
+  /// 更新手牌
+  void updateHandCards(List<PokerCard> handCards) {
+    final updatedPlayers = List<PlayerState>.from(state.players);
+    if (updatedPlayers.isNotEmpty) {
+      updatedPlayers[0] = updatedPlayers[0].copyWith(hand: handCards);
+      state = state.copyWith(players: updatedPlayers);
+    }
+  }
+
+  /// 更新底牌
+  void updateBottomCards(List<PokerCard> bottomCards) {
+    state = state.copyWith(landlordCards: bottomCards);
+  }
+
+  /// 设置游戏阶段
+  void setGamePhase(GamePhase phase) {
+    // Map GamePhase to GameStage
+    GameStage stage;
+    switch (phase) {
+      case GamePhase.waiting:
+        stage = GameStage.idle;
+        break;
+      case GamePhase.bidding:
+        stage = GameStage.bidding;
+        break;
+      case GamePhase.playing:
+        stage = GameStage.playing;
+        break;
+      case GamePhase.finished:
+        stage = GameStage.settlement;
+        break;
+    }
+    state = state.copyWith(stage: stage);
+  }
+
+  /// 设置地主
+  void setLandlord(String landlordId) {
+    final landlordIndex = int.tryParse(landlordId) ?? 0;
+    final updatedPlayers = List<PlayerState>.from(state.players);
+    for (int i = 0; i < updatedPlayers.length; i++) {
+      updatedPlayers[i] = updatedPlayers[i].copyWith(isLandlord: i == landlordIndex);
+    }
+    state = state.copyWith(
+      players: updatedPlayers,
+      landlordId: landlordIndex,
+    );
+  }
+
+  /// 添加地主牌
+  void addLandlordCards(List<PokerCard> cards) {
+    final updatedPlayers = List<PlayerState>.from(state.players);
+    final landlordIndex = state.landlordId ?? 0;
+    if (landlordIndex < updatedPlayers.length) {
+      final landlord = updatedPlayers[landlordIndex];
+      final newHand = [...landlord.hand, ...cards]..sort();
+      updatedPlayers[landlordIndex] = landlord.copyWith(hand: newHand);
+      state = state.copyWith(players: updatedPlayers);
+    }
+  }
+
+  /// 设置当前回合
+  void setCurrentTurn(String? playerId) {
+    final playerIndex = playerId != null ? int.tryParse(playerId) ?? 0 : 0;
+    state = state.copyWith(currentTurn: playerIndex);
+  }
+
+  /// 更新上一手牌
+  void updateLastPlay(String? playerId, List<PokerCard> cards, HandType cardType) {
+    final playerIndex = playerId != null ? int.tryParse(playerId) ?? 0 : 0;
+    state = state.copyWith(
+      lastPlayerId: playerIndex,
+      lastPlayedCards: cards,
+      lastHandType: cardType,
+    );
+  }
 
   /// 开始新游戏（带玩家名称）
   Future<void> startNewGameWithPlayerNames(List<String> playerNames) async {
@@ -432,8 +540,59 @@ class GameController extends StateNotifier<GameState> {
   
   void _endGame(int winnerId) {
     state = state.copyWith(stage: GameStage.settlement);
-    // 这里可以计算分数等
     debugPrint('Game Over! Winner: $winnerId');
+    // 计算积分变化（简化版）
+    _calculateScores(winnerId);
+  }
+
+  /// 计算积分
+  void _calculateScores(int winnerId) {
+    final updatedPlayers = List<PlayerState>.from(state.players);
+
+    // 基础分数（简化版，实际应该根据倍数计算）
+    final baseScore = 10;
+
+    for (int i = 0; i < updatedPlayers.length; i++) {
+      final player = updatedPlayers[i];
+      final isWinner = (i == winnerId);
+      final scoreChange = isWinner ? baseScore : -baseScore;
+      final newScore = player.score + scoreChange;
+
+      updatedPlayers[i] = player.copyWith(score: newScore);
+    }
+
+    state = state.copyWith(players: updatedPlayers);
+  }
+
+  /// 更新积分（从WebSocket接收）
+  void updateScores(
+    List<ScoreResult> scoreResults, [
+    int? bombCount = 0,
+    int? rocketCount = 0,
+    int? totalMultiplier = 1,
+  ]) {
+    final updatedPlayers = List<PlayerState>.from(state.players);
+
+    for (final scoreResult in scoreResults) {
+      // 查找对应的玩家（这里需要根据playerId匹配，实际应用中可能需要映射）
+      for (int i = 0; i < updatedPlayers.length; i++) {
+        final player = updatedPlayers[i];
+        // 如果昵称匹配，更新分数
+        if (player.name == scoreResult.nickname) {
+          final newScore = player.score + scoreResult.scoreChange;
+          updatedPlayers[i] = player.copyWith(score: newScore);
+          break;
+        }
+      }
+    }
+
+    state = state.copyWith(
+      players: updatedPlayers,
+      bombCount: bombCount,
+      rocketCount: rocketCount,
+      totalMultiplier: totalMultiplier,
+    );
+    debugPrint('Scores updated: $scoreResults, 倍数: $totalMultiplier, 炸弹: $bombCount, 火箭: $rocketCount');
   }
 
   /// AI 逻辑

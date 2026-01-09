@@ -182,22 +182,24 @@ class WebSocketService {
   }
 
   /// Handle connection done
-  void _onDone() {
+  Future<void> _onDone() async {
     if (kDebugMode) {
       print('WebSocket connection closed');
     }
     _updateState(WebSocketState.disconnected);
-    _scheduleReconnect(await _tokenStorage.getUserId() ?? '');
+    final userId = await _tokenStorage.getUserId() ?? '';
+    _scheduleReconnect(userId);
   }
 
   /// Handle error
-  void _onError(dynamic error) {
+  Future<void> _onError(dynamic error) async {
     if (kDebugMode) {
       print('WebSocket error: $error');
     }
     _updateState(WebSocketState.error);
     _channel?.sink.close();
-    _scheduleReconnect(await _tokenStorage.getUserId() ?? '');
+    final userId = await _tokenStorage.getUserId() ?? '';
+    _scheduleReconnect(userId);
   }
 
   /// Update state

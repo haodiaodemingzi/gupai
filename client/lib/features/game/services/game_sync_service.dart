@@ -1,12 +1,8 @@
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import '../../core/services/websocket_service.dart';
+import '../../../core/services/websocket_service.dart';
 import '../models/poker_card.dart';
 import '../models/card_type.dart';
-import '../models/game_state.dart';
 import '../providers/game_provider.dart';
-import '../../../features/room/models/room_model.dart';
-import '../../../features/ai/services/ai_player_service.dart';
 
 /// 游戏同步服务
 /// 负责处理前后端的游戏状态同步
@@ -84,7 +80,6 @@ class GameSyncService {
     final roomId = payload['room_id'] as String?;
     final handCardsJson = payload['hand_cards'] as List?;
     final bottomCardsJson = payload['bottom_cards'] as List?;
-    final landlordId = payload['landlord_id'] as String?;
 
     if (kDebugMode) {
       print('[GameSync] 游戏开始: room=$roomId');
@@ -123,7 +118,7 @@ class GameSyncService {
     }
 
     // 如果轮到当前玩家，触发AI决策
-    final currentPlayerId = _gameController.currentPlayerId;
+    final currentPlayerId = _gameController.currentPlayerId?.toString();
     if (currentPlayerId != null && playerId == currentPlayerId) {
       _makeAiBidDecision();
     }
@@ -171,7 +166,7 @@ class GameSyncService {
     _gameController.setCurrentTurn(playerId);
 
     // 如果轮到当前玩家，触发AI决策
-    final currentPlayerId = _gameController.currentPlayerId;
+    final currentPlayerId = _gameController.currentPlayerId?.toString();
     if (currentPlayerId != null && playerId == currentPlayerId) {
       _makeAiPlayDecision();
     }
@@ -208,9 +203,12 @@ class GameSyncService {
 
     final winnerId = payload['winner_id'] as String?;
     final scores = payload['scores'] as List?;
+    final bombCount = payload['bomb_count'] as int? ?? 0;
+    final rocketCount = payload['rocket_count'] as int? ?? 0;
+    final totalMultiplier = payload['total_multiplier'] as int? ?? 1;
 
     if (kDebugMode) {
-      print('[GameSync] 游戏结束: winner=$winnerId');
+      print('[GameSync] 游戏结束: winner=$winnerId, 炸弹=$bombCount, 火箭=$rocketCount, 倍数=$totalMultiplier');
     }
 
     // 更新游戏状态
@@ -227,7 +225,8 @@ class GameSyncService {
         );
       }).toList();
 
-      _gameController.updateScores(scoreResults);
+      // 传递积分和倍数信息
+      _gameController.updateScores(scoreResults, bombCount, rocketCount, totalMultiplier);
     }
   }
 
@@ -282,7 +281,7 @@ class GameSyncService {
       cardsToPlay = [hand.last];
     } else {
       // 管牌：尝试找到能管住的牌
-      final beatingCards = _findBeatingCards(hand, lastPlay.cardType);
+      final beatingCards = _findBeatingCards(hand, lastPlay.type);
       if (beatingCards.isEmpty) {
         // 管不上，不出
         sendPassTurn();
@@ -365,7 +364,7 @@ class GameSyncService {
     final rankStr = cardStr.substring(1);
 
     // 解析花色
-    CardSuit suit;
+    Suit suit;
     switch (suitChar) {
       case 'S':
         suit = Suit.spade;
@@ -476,26 +475,26 @@ class GameSyncService {
   /// 解析牌型字符串
   HandType _parseCardType(String? cardTypeStr) {
     if (cardTypeStr == null) {
-      return HandType(type: CardType.single, value: 0);
+      return const HandType(type: CardType.single, value: 0, count: 1);
     }
 
     final cardType = switch (cardTypeStr) {
       'Single' => CardType.single,
       'Pair' => CardType.pair,
       'Triple' => CardType.triple,
-      'TripleWithSingle' => CardType.tripleWithSingle,
+      'TripleWithSingle' => CardType.tripleWithOne,
       'TripleWithPair' => CardType.tripleWithPair,
       'Straight' => CardType.straight,
-      'ConsecutivePairs' => CardType.consecutivePairs,
-      'Airplane' => CardType.airplane,
+      'ConsecutivePairs' => CardType.straightPair,
+      'Airplane' => CardType.plane,
       'Bomb' => CardType.bomb,
       'Rocket' => CardType.rocket,
       'FourWithTwo' => CardType.fourWithTwo,
-      'FourWithTwoPairs' => CardType.fourWithTwoPairs,
+      'FourWithTwoPairs' => CardType.fourWithTwoPair,
       _ => CardType.single,
     };
 
-    return HandType(type: cardType, value: 0);
+    return HandType(type: cardType, value: 0, count: 1);
   }
 
   /// 清理资源
